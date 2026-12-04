@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { useAuth } from "../context/AuthContext";
-import { Mail, Sparkles } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 
 const ForgotPassword = ({ setScreen, setEmail }) => {
   const { forgotPassword } = useAuth();
@@ -9,146 +9,86 @@ const ForgotPassword = ({ setScreen, setEmail }) => {
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
 
-  // Screenshot Protection state & effect
-  const [isBlockedScreen, setIsBlockedScreen] = useState(false);
-
-  useEffect(() => {
-    const handleBlur = () => setIsBlockedScreen(true);
-    const handleFocus = () => setIsBlockedScreen(false);
-    const handleVisibility = () => {
-      setIsBlockedScreen(document.visibilityState !== "visible");
-    };
-    const handleKeyDown = (e) => {
-      if (e.key === "PrintScreen" || e.keyCode === 44) {
-        setIsBlockedScreen(true);
-        navigator.clipboard?.writeText?.("Screenshot blocked by VibeShare");
-        setTimeout(() => setIsBlockedScreen(false), 1500);
-      }
-    };
-
-    window.addEventListener("blur", handleBlur);
-    window.addEventListener("focus", handleFocus);
-    document.addEventListener("visibilitychange", handleVisibility);
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      window.removeEventListener("blur", handleBlur);
-      window.removeEventListener("focus", handleFocus);
-      document.removeEventListener("visibilitychange", handleVisibility);
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, []);
-
-  if (isBlockedScreen) {
-    return (
-      <div className="fixed inset-0 bg-white dark:bg-[#07060f] z-[99999] flex flex-col items-center justify-center text-center px-6">
-        <Sparkles className="h-12 w-12 text-violet-500 animate-pulse mb-4" />
-        <h2 className="text-xl font-extrabold tracking-tight text-slate-800 dark:text-slate-200">Screenshot Protected</h2>
-        <p className="mt-2 text-sm text-slate-500 dark:text-slate-400 max-w-xs leading-normal">
-          For your security, capturing screenshots on credential pages is blocked.
-        </p>
-      </div>
-    );
-  }
-
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!emailInput) return;
+    if (!emailInput.trim()) return;
     setError("");
     setSuccessMsg("");
     setLoading(true);
-
     try {
-      const data = await forgotPassword(emailInput);
-      setEmail(emailInput);
-      setSuccessMsg(`Mock OTP Code generated: ${data.otp}. (Check console/alert)`);
-      alert(`[MOCK OTP ALERT]\nYour reset code is: ${data.otp}`);
-      
-      // Delay before redirecting to OTP input screen
-      setTimeout(() => {
-        setScreen("otp");
-      }, 2000);
-      
+      const data = await forgotPassword(emailInput.trim());
+      setEmail(emailInput.trim());
+      setSuccessMsg(`Reset code generated: ${data.otp}`);
+      setTimeout(() => setScreen("otp"), 1500);
     } catch (err) {
-      setError(err.message || "Failed to process forgot password request.");
+      setError(err.message || "Failed to send reset code.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen w-screen flex items-center justify-center bg-[var(--bg-main)] text-[var(--text-main)] px-4 relative overflow-hidden">
-      {/* Background Decorative Globs */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
-        <div className="absolute top-[-10%] right-[-10%] w-[50vw] h-[50vw] rounded-full aurora-glow-1 animate-float opacity-70"></div>
-        <div className="absolute bottom-[-10%] left-[-10%] w-[50vw] h-[50vw] rounded-full aurora-glow-2 animate-float opacity-60" style={{ animationDelay: "-3s" }}></div>
+    <div className="min-h-screen w-screen flex flex-col justify-between bg-white dark:bg-black text-[#262626] dark:text-white px-4">
+      <div className="p-4">
+        <button onClick={() => setScreen("login")} className="p-2 hover:opacity-70">
+          <ArrowLeft size={22} />
+        </button>
       </div>
 
-      <div className="w-full max-w-md glass-panel p-8 rounded-3xl shadow-2xl relative z-10">
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-syne font-extrabold tracking-tight bg-vibe-gradient bg-clip-text text-transparent inline-block">
-            Reset Password
-          </h1>
-          <p className="mt-2 text-sm text-slate-500 dark:text-slate-400 font-medium">
-            Enter your email to receive a password reset code.
+      <div className="flex-1 flex items-center justify-center pb-16">
+        <div className="w-full max-w-[343px] flex flex-col items-center">
+          <h1 className="font-script text-[48px] leading-none mb-4 select-none">VibeShare</h1>
+          <h2 className="text-[16px] font-semibold mb-2">Trouble logging in?</h2>
+          <p className="text-[13px] text-[var(--text-muted)] text-center mb-6 leading-relaxed">
+            Enter your email and we’ll send you a code to get back into your account.
           </p>
-        </div>
 
-        {error && (
-          <div className="mb-6 p-4 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-500 text-sm text-center font-medium">
-            {error}
-          </div>
-        )}
-
-        {successMsg && (
-          <div className="mb-6 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 text-sm text-center font-medium">
-            {successMsg}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-5">
-          <div className="space-y-2">
-            <label className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider pl-1">
-              Email Address
-            </label>
-            <div className="relative">
-              <span className="absolute inset-y-0 left-0 pl-4 flex items-center text-slate-400 pointer-events-none">
-                <Mail size={18} />
-              </span>
-              <input
-                type="email"
-                required
-                value={emailInput}
-                onChange={(e) => setEmailInput(e.target.value)}
-                placeholder="name@example.com"
-                className="w-full pl-11 pr-4 py-3.5 rounded-2xl border vibe-input-field outline-none transition-all text-[14.5px] font-medium"
-              />
+          {error && (
+            <div className="w-full mb-4 px-3.5 py-2.5 rounded-[5px] bg-[#ed4956]/10 border border-[#ed4956]/30 text-[#ed4956] text-[13px] text-center">
+              {error}
             </div>
+          )}
+          {successMsg && (
+            <div className="w-full mb-4 px-3.5 py-2.5 rounded-[5px] bg-emerald-500/10 border border-emerald-500/30 text-emerald-500 text-[13px] text-center">
+              {successMsg}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="w-full space-y-4">
+            <input
+              type="email"
+              required
+              value={emailInput}
+              onChange={(e) => setEmailInput(e.target.value)}
+              placeholder="Email address"
+              className="w-full h-[44px] px-3.5 rounded-[5px] bg-[#fafafa] dark:bg-[#121212] border border-[var(--border-input)] text-[14px] placeholder:text-[var(--text-muted)] outline-none"
+            />
+            <button
+              type="submit"
+              disabled={loading || !emailInput.trim()}
+              className={`w-full h-[44px] rounded-[5px] bg-[#3797ef] text-white font-semibold text-[14px] flex items-center justify-center ${
+                emailInput.trim() ? "opacity-100 hover:bg-[#1877f2]" : "opacity-50"
+              }`}
+            >
+              {loading ? <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : "Send Reset Code"}
+            </button>
+          </form>
+
+          <div className="flex items-center gap-4 w-full my-8">
+            <div className="flex-1 h-[0.5px] bg-[var(--border-color)]" />
+            <span className="text-[12px] font-semibold text-[var(--text-muted)]">OR</span>
+            <div className="flex-1 h-[0.5px] bg-[var(--border-color)]" />
           </div>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-4 rounded-2xl bg-vibe-gradient hover:opacity-95 text-white font-semibold text-[15px] shadow-lg shadow-violet-500/20 active:scale-[0.99] transition-all flex items-center justify-center gap-2"
-          >
-            {loading ? (
-              <div className="h-5 w-5 animate-spin rounded-full border-2 border-white border-t-transparent"></div>
-            ) : (
-              "Send Reset Code"
-            )}
-          </button>
-        </form>
-
-        <div className="mt-8 text-center text-sm font-medium text-slate-500 dark:text-slate-400">
-          Back to{" "}
-          <button
-            onClick={() => setScreen("login")}
-            className="text-violet-500 dark:text-violet-400 hover:underline font-bold"
-          >
-            Sign In
+          <button onClick={() => setScreen("login")} className="text-[14px] font-medium text-[#3797ef] hover:underline">
+            Back to Log in
           </button>
         </div>
       </div>
+
+      <footer className="w-full py-5 border-t border-[var(--border-color)] text-center">
+        <span className="text-[12px] text-[var(--text-muted)]">VibeShare</span>
+      </footer>
     </div>
   );
 };

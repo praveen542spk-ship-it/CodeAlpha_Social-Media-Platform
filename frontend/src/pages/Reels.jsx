@@ -1,299 +1,231 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useAuth } from "../context/AuthContext";
-import { useSocket } from "../context/SocketContext";
-import { Heart, MessageCircle, Volume2, VolumeX, Play, Pause, ChevronRight, Subtitles } from "lucide-react";
+import { apiRequest, getAvatarUrl } from "../services/api";
+import ShareModal from "../components/ShareModal";
+import {
+  Heart, MessageCircle, Send, Volume2, VolumeX, Play, Pause, Radio, Eye, Film
+} from "lucide-react";
 
-const ReelsItem = ({ post, isActive, token, API_URL, currentUser, pushRESTNotification }) => {
+const ReelCard = ({ post, isActive, onOpenComments, onShare, onProfile }) => {
+  const { currentUser, token } = useAuth();
   const videoRef = useRef(null);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [isMuted, setIsMuted] = useState(true);
+  const [playing, setPlaying] = useState(true);
+  const [muted, setMuted] = useState(true);
   const [likes, setLikes] = useState(post.likes || []);
 
-  // Premium Reels Features: Playback Speed & Captions
-  const [playbackSpeed, setPlaybackSpeed] = useState(1); // 0.5, 1, 1.5, 2
-  const [showCaptions, setShowCaptions] = useState(false);
-  const [currentCaption, setCurrentCaption] = useState("");
-
   useEffect(() => {
-    if (videoRef.current) {
-      if (isActive) {
-        videoRef.current.playbackRate = playbackSpeed;
-        videoRef.current.play()
-          .then(() => {
-            setIsPlaying(true);
-            fetch(`${API_URL}/posts/watch-reel/${post._id}`, {
-              method: "POST",
-              headers: { "Authorization": token }
-            }).catch(err => console.error("Watch tracking error:", err));
-          })
-          .catch((err) => console.log("Auto-play blocked:", err));
-      } else {
-        videoRef.current.pause();
-        setIsPlaying(false);
-      }
+    const v = videoRef.current;
+    if (!v) return;
+    if (isActive) {
+      v.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
+    } else {
+      v.pause();
+      setPlaying(false);
     }
-  }, [isActive, playbackSpeed]);
+  }, [isActive]);
 
-  const handlePlayPause = () => {
-    if (videoRef.current) {
-      if (isPlaying) {
-        videoRef.current.pause();
-        setIsPlaying(false);
-      } else {
-        videoRef.current.play();
-        setIsPlaying(true);
-      }
+  const togglePlay = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (v.paused) {
+      v.play();
+      setPlaying(true);
+    } else {
+      v.pause();
+      setPlaying(false);
     }
-  };
-
-  const handleCycleSpeed = () => {
-    let nextSpeed = 1;
-    if (playbackSpeed === 1) nextSpeed = 1.5;
-    else if (playbackSpeed === 1.5) nextSpeed = 2;
-    else if (playbackSpeed === 2) nextSpeed = 0.5;
-    else if (playbackSpeed === 0.5) nextSpeed = 1;
-
-    setPlaybackSpeed(nextSpeed);
   };
 
   const handleLike = async () => {
     try {
-      const res = await fetch(`${API_URL}/posts/like/${post._id}`, {
-        method: "PUT",
-        headers: { "Authorization": token }
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const isLiked = likes.includes(currentUser._id);
-        setLikes(prev => isLiked ? prev.filter(id => id !== currentUser._id) : [...prev, currentUser._id]);
-        
-        if (data.notification) {
-          pushRESTNotification(post.user._id, data.notification);
-        }
-      }
-    } catch (err) {
-      console.error(err);
-    }
+      const data = await apiRequest(`/posts/like/${post._id}`, { method: "PUT", token });
+      setLikes(data.likes || []);
+    } catch {}
   };
 
-  const handleTimeUpdate = (e) => {
-    const time = e.target.currentTime;
-    
-    // Trim limitations
-    if (post.videoTrim && post.videoTrim.endTime > 0) {
-      if (time < post.videoTrim.startTime) {
-        e.target.currentTime = post.videoTrim.startTime;
-      }
-      if (time >= post.videoTrim.endTime) {
-        e.target.currentTime = post.videoTrim.startTime;
-        e.target.play().catch(() => {});
-      }
-    }
-
-    // Dynamic captions sync overlay
-    if (showCaptions) {
-      const relativeTime = post.videoTrim && post.videoTrim.endTime > 0
-        ? time - post.videoTrim.startTime
-        : time;
-      
-      const captionText = post.caption || "VibeShare Premium Reels Moment";
-      const words = captionText.split(" ");
-      const segmentSize = Math.max(3, Math.ceil(words.length / 4));
-      
-      const segments = [];
-      for (let i = 0; i < words.length; i += segmentSize) {
-        segments.push(words.slice(i, i + segmentSize).join(" "));
-      }
-
-      if (segments.length < 4) {
-        segments.push("Feelin' the amazing vibes on VibeShare ✨");
-        segments.push("Hit the heart button to show some love! ❤️");
-        segments.push("Sharing premium visual stories every day 🌟");
-      }
-
-      const index = Math.floor(relativeTime / 2.5) % segments.length;
-      setCurrentCaption(segments[index] || "");
-    }
-  };
-
-  const isLikedByMe = likes.includes(currentUser._id);
+  const isLiked = likes.includes(currentUser?._id);
 
   return (
-    <div className="snap-start relative w-full h-[calc(100vh-4rem)] md:h-screen bg-black flex items-center justify-center overflow-hidden">
+    <div className="snap-start relative w-full max-w-[430px] mx-auto h-[calc(100vh-3.5rem)] md:h-screen bg-black flex items-center justify-center overflow-hidden md:border-x md:border-white/10">
       <video
         ref={videoRef}
         src={post.mediaUrl}
-        className="w-full h-full object-cover cursor-pointer"
+        onClick={togglePlay}
         loop
-        muted={isMuted}
+        muted={muted}
         playsInline
-        onClick={handlePlayPause}
-        onLoadedMetadata={(e) => {
-          if (post.videoTrim && post.videoTrim.endTime > 0) {
-            e.target.currentTime = post.videoTrim.startTime;
-          }
-          e.target.playbackRate = playbackSpeed;
-        }}
-        onTimeUpdate={handleTimeUpdate}
+        className="w-full h-full object-cover cursor-pointer"
       />
 
-      {/* Play/Pause Overlay indicator */}
-      {!isPlaying && (
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10 bg-black/10">
-          <div className="p-4 rounded-full bg-black/40 text-white">
-            <Pause size={30} />
+      {!playing && (
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none bg-black/15">
+          <div className="p-4 rounded-full bg-black/50 text-white">
+            <Play size={28} className="fill-white" />
           </div>
         </div>
       )}
 
-      {/* CC Subtitles Caption Text Overlay */}
-      {showCaptions && currentCaption && (
-        <div className="absolute bottom-24 left-6 right-20 z-20 flex justify-center pointer-events-none">
-          <div className="bg-black/75 text-yellow-350 dark:text-yellow-300 font-extrabold text-center text-xs md:text-sm px-4.5 py-2.5 rounded-2xl shadow-2xl max-w-[85%] border border-white/5 tracking-wide select-none">
-            {currentCaption}
-          </div>
-        </div>
-      )}
-
-      {/* Right controls side panel */}
-      <div className="absolute right-4 bottom-24 z-20 flex flex-col items-center gap-6 text-white select-none">
-        <button 
-          onClick={handleLike} 
-          className="flex flex-col items-center hover:scale-105 transition-all text-white drop-shadow-lg"
-        >
-          <Heart size={28} className={isLikedByMe ? "fill-rose-500 text-rose-500" : "text-white"} />
-          <span className="text-xs font-bold mt-1">{likes.length}</span>
+      {/* Right Action Rail */}
+      <div className="absolute right-3.5 bottom-20 z-20 flex flex-col items-center gap-5 text-white">
+        <button onClick={handleLike} className="flex flex-col items-center gap-1">
+          <Heart size={27} className={isLiked ? "fill-[#ed4956] text-[#ed4956]" : "text-white"} />
+          <span className="text-[12px] font-semibold">{likes.length}</span>
         </button>
 
-        <button className="flex flex-col items-center hover:scale-105 transition-all text-white drop-shadow-lg">
-          <MessageCircle size={28} />
-          <span className="text-xs font-bold mt-1">Reels</span>
+        <button onClick={() => onOpenComments(post._id)} className="flex flex-col items-center gap-1">
+          <MessageCircle size={27} />
+          <span className="text-[12px] font-semibold">{post.commentsCount || 0}</span>
         </button>
 
-        {/* Speed Rate Toggle Switch */}
-        <button 
-          onClick={handleCycleSpeed} 
-          className="flex flex-col items-center hover:scale-105 transition-all text-white drop-shadow-lg"
-          title="Change playback speed"
-        >
-          <div className="h-9 w-9 bg-black/40 hover:bg-black/60 rounded-full flex items-center justify-center text-[10px] font-black border border-white/10">
-            {playbackSpeed}x
-          </div>
-          <span className="text-[9px] font-black mt-1 uppercase tracking-wider text-slate-300">Speed</span>
+        <button onClick={() => onShare(post._id)} className="flex flex-col items-center gap-1">
+          <Send size={25} />
         </button>
 
-        {/* Captions Subtitles Switch */}
-        <button 
-          onClick={() => setShowCaptions(!showCaptions)} 
-          className="flex flex-col items-center hover:scale-105 transition-all text-white drop-shadow-lg"
-          title="Toggle Subtitles"
+        <button
+          onClick={() => setMuted(!muted)}
+          className="p-2 rounded-full bg-black/40 border border-white/15"
+          aria-label="Mute toggle"
         >
-          <div className={`h-9 w-9 rounded-full flex items-center justify-center border transition-all ${
-            showCaptions 
-              ? "bg-violet-500 text-white border-violet-500/20" 
-              : "bg-black/40 text-white border-white/10 hover:bg-black/60"
-          }`}>
-            <Subtitles size={18} />
-          </div>
-          <span className="text-[9px] font-black mt-1 uppercase tracking-wider text-slate-300">CC</span>
-        </button>
-
-        <button 
-          onClick={() => setIsMuted(!isMuted)} 
-          className="p-2 bg-black/40 rounded-full hover:scale-105 transition-all text-white border border-white/10 hover:bg-black/60"
-        >
-          {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+          {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
         </button>
       </div>
 
-      {/* Bottom info panel overlay */}
-      <div className="absolute bottom-6 left-4 right-16 z-20 text-white flex flex-col gap-2 pointer-events-none drop-shadow-md">
-        <div className="flex items-center gap-2.5">
-          <img 
-            src={post.user.profilePic || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(post.user.username)}`} 
-            className="h-8 w-8 rounded-full border border-white/20 object-cover" 
-            alt=""
-          />
-          <span className="font-bold text-sm">{post.user.username}</span>
+      {/* Bottom Info matching Figma IGTV Show 0:585 */}
+      <div className="absolute bottom-5 left-4 right-16 z-20 text-white space-y-1.5">
+        <div
+          onClick={() => onProfile(post.user?._id)}
+          className="flex items-center gap-2.5 cursor-pointer"
+        >
+          <img src={getAvatarUrl(post.user)} alt="" className="h-8 w-8 rounded-full object-cover border border-white/25" />
+          <span className="text-[14px] font-semibold">{post.user?.username}</span>
         </div>
-        <p className="text-xs text-zinc-100 max-w-sm line-clamp-2 font-medium">{post.caption}</p>
-        {post.location && (
-          <span className="text-[10px] text-zinc-300 flex items-center gap-0.5"><ChevronRight size={12} /> {post.location}</span>
-        )}
+        {post.caption && <p className="text-[13px] text-white/90 line-clamp-2">{post.caption}</p>}
       </div>
     </div>
   );
 };
 
-const Reels = () => {
-  const { token, API_URL, currentUser } = useAuth();
-  const { pushRESTNotification } = useSocket();
-
+const Reels = ({ navigateTo }) => {
+  const { token, currentUser } = useAuth();
+  const [mode, setMode] = useState("reels"); // reels | live
   const [reels, setReels] = useState([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [sharePostId, setSharePostId] = useState(null);
+  const [liveComments, setLiveComments] = useState([
+    { id: 1, user: "karennne", text: "Amazing stream!" },
+    { id: 2, user: "joshua_l", text: "Hello from Tokyo!" },
+  ]);
+  const [liveInput, setLiveInput] = useState("");
   const containerRef = useRef(null);
 
   useEffect(() => {
-    const fetchReels = async () => {
-      try {
-        const res = await fetch(`${API_URL}/posts/reels`, {
-          headers: { "Authorization": token }
-        });
-        if (res.ok) setReels(await res.json());
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchReels();
+    apiRequest("/posts/reels", { token })
+      .then((d) => setReels(Array.isArray(d) ? d : []))
+      .catch(() => setReels([]))
+      .finally(() => setLoading(false));
   }, []);
 
   const handleScroll = () => {
-    if (containerRef.current) {
-      const { scrollTop, clientHeight } = containerRef.current;
-      const index = Math.round(scrollTop / clientHeight);
-      if (index !== activeIndex && index >= 0 && index < reels.length) {
-        setActiveIndex(index);
-      }
-    }
+    if (!containerRef.current) return;
+    const { scrollTop, clientHeight } = containerRef.current;
+    if (clientHeight > 0) setActiveIndex(Math.round(scrollTop / clientHeight));
   };
 
-  if (loading) {
-    return (
-      <div className="flex-grow flex items-center justify-center bg-black text-white h-screen">
-        <div className="h-8 w-8 animate-spin rounded-full border-3 border-white border-t-transparent"></div>
-      </div>
-    );
-  }
-
-  if (reels.length === 0) {
-    return (
-      <div className="flex-grow flex flex-col items-center justify-center bg-black text-white h-screen p-6 text-center">
-        <p className="text-slate-400 text-sm mb-4">No video reels shared yet.</p>
-        <p className="text-xs text-slate-500">Be the first to upload one from the post create panel!</p>
-      </div>
-    );
-  }
+  const handleLiveSend = (e) => {
+    e.preventDefault();
+    if (!liveInput.trim()) return;
+    setLiveComments((prev) => [...prev, { id: Date.now(), user: currentUser?.username || "you", text: liveInput.trim() }]);
+    setLiveInput("");
+  };
 
   return (
-    <div 
-      ref={containerRef}
-      onScroll={handleScroll}
-      className="flex-grow snap-y snap-mandatory overflow-y-scroll h-[calc(100vh-4rem)] md:h-screen scrollbar-hide bg-black"
-    >
-      {reels.map((reel, index) => (
-        <ReelsItem
-          key={reel._id}
-          post={reel}
-          isActive={index === activeIndex}
-          token={token}
-          API_URL={API_URL}
-          currentUser={currentUser}
-          pushRESTNotification={pushRESTNotification}
-        />
-      ))}
+    <div className="relative w-full h-[calc(100vh-3.5rem)] md:h-screen bg-black overflow-hidden">
+      {/* Mode Switcher: Reels | Live */}
+      <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-4 text-white text-[14px] font-semibold">
+        <button
+          onClick={() => setMode("reels")}
+          className={mode === "reels" ? "text-white border-b-2 border-white pb-0.5" : "text-white/55"}
+        >
+          Reels
+        </button>
+        <button
+          onClick={() => setMode("live")}
+          className={`flex items-center gap-1.5 ${mode === "live" ? "text-white border-b-2 border-white pb-0.5" : "text-white/55"}`}
+        >
+          <Radio size={14} className="text-[#ed4956]" /> Live
+        </button>
+      </div>
+
+      {mode === "live" ? (
+        /* Live Simulation View matching Figma 0:343 */
+        <div className="relative w-full max-w-[430px] mx-auto h-full bg-gradient-to-b from-[#1a1a1a] to-black flex flex-col justify-between p-4 md:border-x md:border-white/10">
+          <div className="pt-10 flex items-center justify-between text-white">
+            <div className="flex items-center gap-2.5">
+              <img src={getAvatarUrl(currentUser)} alt="" className="h-8 w-8 rounded-full object-cover border border-white/25" />
+              <span className="text-[13px] font-semibold">{currentUser?.username}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-0.5 rounded-[4px] ig-live-badge text-[10px] font-bold tracking-wider uppercase">LIVE</span>
+              <span className="px-2 py-0.5 rounded-[4px] bg-black/50 text-[11px] flex items-center gap-1">
+                <Eye size={12} /> 128
+              </span>
+            </div>
+          </div>
+
+          <div className="text-center text-white/75 text-[13px] px-6">
+            Live broadcast simulation — real-time WebRTC streaming is not enabled on this server.
+          </div>
+
+          <div className="space-y-3">
+            <div className="space-y-1.5 max-h-40 overflow-y-auto">
+              {liveComments.map((c) => (
+                <div key={c.id} className="text-[13px] text-white">
+                  <span className="font-semibold mr-1.5">{c.user}</span>
+                  <span className="text-white/85">{c.text}</span>
+                </div>
+              ))}
+            </div>
+            <form onSubmit={handleLiveSend} className="flex gap-2">
+              <input
+                type="text"
+                value={liveInput}
+                onChange={(e) => setLiveInput(e.target.value)}
+                placeholder="Comment..."
+                className="flex-1 h-10 px-4 rounded-full bg-transparent border border-white/35 text-white text-[13px] placeholder:text-white/60 outline-none"
+              />
+              <button type="submit" className="px-4 h-10 rounded-full bg-[#3797ef] text-white text-[13px] font-semibold">
+                Send
+              </button>
+            </form>
+          </div>
+        </div>
+      ) : loading ? (
+        <div className="flex h-full items-center justify-center">
+          <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#3797ef] border-t-transparent" />
+        </div>
+      ) : reels.length === 0 ? (
+        <div className="flex h-full flex-col items-center justify-center text-white/70 px-6 text-center">
+          <Film size={36} className="mb-3" />
+          <p className="text-[15px] font-semibold text-white">No Reels yet</p>
+          <p className="text-[13px] mt-1">Upload a video post to watch it here.</p>
+        </div>
+      ) : (
+        <div ref={containerRef} onScroll={handleScroll} className="h-full overflow-y-scroll snap-y snap-mandatory no-scrollbar">
+          {reels.map((post, idx) => (
+            <ReelCard
+              key={post._id}
+              post={post}
+              isActive={idx === activeIndex}
+              onOpenComments={(id) => navigateTo("post", id)}
+              onShare={(id) => setSharePostId(id)}
+              onProfile={(id) => navigateTo("profile", id)}
+            />
+          ))}
+        </div>
+      )}
+
+      <ShareModal isOpen={!!sharePostId} onClose={() => setSharePostId(null)} postId={sharePostId} />
     </div>
   );
 };

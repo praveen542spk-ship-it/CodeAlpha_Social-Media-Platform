@@ -1,61 +1,81 @@
-import React from "react";
+import React, { useRef } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useSocket } from "../context/SocketContext";
-import { Home, Compass, Film, MessageCircle, User } from "lucide-react";
+import { getAvatarUrl } from "../services/api";
+import { Home, Search, PlusSquare, Heart } from "lucide-react";
 
 const BottomNav = ({ currentView, navigateTo }) => {
   const { currentUser } = useAuth();
-  const { notifications } = useSocket();
+  const { notifications, clearNotifications } = useSocket();
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const avatarUrl = getAvatarUrl(currentUser);
+  const postFileRef = useRef(null);
 
-  const unreadMessages = notifications.filter(n => n.type === "message" && !n.isRead).length;
+  const btnCls = (active) =>
+    `flex items-center justify-center p-2 transition-colors ${
+      active ? "text-[#262626] dark:text-white" : "text-[#262626]/65 dark:text-white/60"
+    }`;
 
-  const avatarUrl = currentUser.profilePic 
-    ? currentUser.profilePic 
-    : `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(currentUser.username)}&backgroundType=gradientLinear`;
+  const handleFilePicked = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    window.__pendingPostFile = file;
+    if (currentView !== "feed") {
+      navigateTo("feed");
+    }
+    window.dispatchEvent(new CustomEvent("open-create-post-with-file", { detail: file }));
+  };
 
   return (
-    <nav className="md:hidden fixed bottom-0 left-0 w-full h-16 border-t border-[var(--border-color)] bg-white/70 dark:bg-[#07060f]/60 backdrop-blur-2xl z-30 flex items-center justify-around px-4">
-      <button 
-        onClick={() => navigateTo("feed")}
-        className={`flex flex-col items-center justify-center p-2 rounded-xl transition-all ${currentView === "feed" ? "text-violet-500" : "text-slate-500"}`}
-      >
-        <Home size={22} />
+    <nav className="md:hidden fixed bottom-0 left-0 w-full h-14 border-t border-[var(--border-color)] bg-white dark:bg-black z-30 flex items-center justify-around px-2">
+      <input
+        ref={postFileRef}
+        type="file"
+        accept="image/*,video/*"
+        onChange={handleFilePicked}
+        className="hidden"
+      />
+
+      <button onClick={() => navigateTo("feed")} className={btnCls(currentView === "feed")} aria-label="Home">
+        <Home size={24} strokeWidth={currentView === "feed" ? 2.5 : 1.75} />
       </button>
 
-      <button 
-        onClick={() => navigateTo("explore")}
-        className={`flex flex-col items-center justify-center p-2 rounded-xl transition-all ${currentView === "explore" ? "text-violet-500" : "text-slate-500"}`}
-      >
-        <Compass size={22} />
+      <button onClick={() => navigateTo("explore")} className={btnCls(currentView === "explore")} aria-label="Search">
+        <Search size={24} strokeWidth={currentView === "explore" ? 2.5 : 1.75} />
       </button>
 
-      <button 
-        onClick={() => navigateTo("reels")}
-        className={`flex flex-col items-center justify-center p-2 rounded-xl transition-all ${currentView === "reels" ? "text-violet-500" : "text-slate-500"}`}
+      <button
+        onClick={() => postFileRef.current?.click()}
+        className={btnCls(false)}
+        aria-label="Create Post or Reel"
       >
-        <Film size={22} />
+        <PlusSquare size={24} strokeWidth={1.75} />
       </button>
 
-      <button 
-        onClick={() => navigateTo("chat")}
-        className={`relative flex flex-col items-center justify-center p-2 rounded-xl transition-all ${currentView === "chat" ? "text-violet-500" : "text-slate-500"}`}
+      <button
+        onClick={() => {
+          navigateTo("notifications");
+          clearNotifications();
+        }}
+        className={`relative ${btnCls(currentView === "notifications")}`}
+        aria-label="Activity"
       >
-        <MessageCircle size={22} />
-        {unreadMessages > 0 && (
-          <span className="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-[9px] font-bold text-white">
-            {unreadMessages}
-          </span>
+        <Heart size={24} strokeWidth={currentView === "notifications" ? 2.5 : 1.75} />
+        {unreadCount > 0 && (
+          <span className="absolute top-1.5 right-1 flex h-2 w-2 rounded-full bg-[#ff3040]" />
         )}
       </button>
 
-      <button 
-        onClick={() => navigateTo("profile")}
-        className={`flex flex-col items-center justify-center p-2 rounded-xl transition-all ${currentView === "profile" ? "text-violet-500" : "text-slate-500"}`}
-      >
-        <img 
-          src={avatarUrl} 
-          alt="Profile" 
-          className={`h-6 w-6 rounded-full object-cover border ${currentView === "profile" ? "border-violet-500" : "border-transparent"}`}
+      <button onClick={() => navigateTo("profile")} className={btnCls(currentView === "profile")} aria-label="Profile">
+        <img
+          src={avatarUrl}
+          alt="Profile"
+          className={`h-6 w-6 rounded-full object-cover ${
+            currentView === "profile"
+              ? "ring-2 ring-[#262626] dark:ring-white"
+              : "border border-[var(--border-color)]"
+          }`}
         />
       </button>
     </nav>
