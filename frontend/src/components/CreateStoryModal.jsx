@@ -59,10 +59,10 @@ const CreateStoryModal = ({ isOpen, onClose, onCreated, initialFile = null }) =>
       const formData = new FormData();
       formData.append("caption", caption.trim());
       if (file && tab === "library") {
-        formData.append("media", file);
+        formData.append("file", file);
         formData.append("mediaType", mediaType);
       }
-      const res = await fetch(`${getApiUrl()}/stories`, {
+      const res = await fetch(`${getApiUrl()}/stories/create`, {
         method: "POST",
         headers: { Authorization: token },
         body: formData,

@@ -78,22 +78,26 @@ const Profile = ({ navigateTo, userId }) => {
     e.preventDefault();
     setSavingProfile(true);
     try {
-      const formData = new FormData();
-      formData.append("bio", editBio);
-      formData.append("websiteLinks", JSON.stringify(editWebsite.trim() ? [editWebsite.trim()] : []));
+      let profilePicData = profileUser?.profilePic || "";
       if (editPicFile) {
-        formData.append("profilePic", editPicFile);
+        profilePicData = await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(reader.result);
+          reader.readAsDataURL(editPicFile);
+        });
       }
-      const res = await fetch(`${getApiUrl()}/users/profile`, {
+      await apiRequest("/users/profile", {
         method: "PUT",
-        headers: { Authorization: token },
-        body: formData,
+        token,
+        body: {
+          bio: editBio,
+          profilePic: profilePicData,
+          websiteLinks: editWebsite.trim() ? [editWebsite.trim()] : [],
+        },
       });
-      if (res.ok) {
-        await refreshCurrentUser();
-        await loadProfile();
-        setShowEditModal(false);
-      }
+      await refreshCurrentUser();
+      await loadProfile();
+      setShowEditModal(false);
     } catch (err) {
       console.error(err);
     } finally {

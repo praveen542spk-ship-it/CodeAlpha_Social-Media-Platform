@@ -61,10 +61,10 @@ const CreatePostModal = ({ isOpen, onClose, onCreated, initialFile = null }) => 
       formData.append("caption", caption.trim());
       formData.append("location", location.trim());
       if (file) {
-        formData.append("media", file);
+        formData.append("file", file);
         formData.append("mediaType", mediaType);
       }
-      const res = await fetch(`${getApiUrl()}/posts`, {
+      const res = await fetch(`${getApiUrl()}/posts/create`, {
         method: "POST",
         headers: { Authorization: token },
         body: formData,
