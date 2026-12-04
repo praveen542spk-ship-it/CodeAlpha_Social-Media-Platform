@@ -1,70 +1,57 @@
-const CACHE_NAME = "vibeshare-cache-v1";
-const ASSETS_TO_CACHE = [
-  "/",
-  "/index.html",
-  "/icon-192.png",
-  "/icon-512.png",
-  "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
-];
+const CACHE_NAME = "vibeshare-cache-v3";
 
-// Install Event
-self.addEventListener("install", (e) => {
-  e.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS_TO_CACHE);
-    })
-  );
+// Install Event - activate immediately
+self.addEventListener("install", () => {
   self.skipWaiting();
 });
 
-// Activate Event
+// Activate Event - clear all old caches and take control immediately
 self.addEventListener("activate", (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
+    caches.keys().then((keys) =>
+      Promise.all(
         keys.map((key) => {
           if (key !== CACHE_NAME) {
             return caches.delete(key);
           }
         })
-      );
-    })
+      )
+    ).then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
-// Fetch Event
+// Fetch Event - Network-First for HTML/navigation so new deployments always show immediately
 self.addEventListener("fetch", (e) => {
-  // Only cache GET requests
-  if (e.request.method !== "GET" || e.request.url.startsWith("chrome-extension://") || e.request.url.includes("/api/")) {
+  if (
+    e.request.method !== "GET" ||
+    e.request.url.startsWith("chrome-extension://") ||
+    e.request.url.includes("/api/")
+  ) {
+    return;
+  }
+
+  if (e.request.mode === "navigate" || e.request.destination === "document") {
+    e.respondWith(
+      fetch(e.request)
+        .then((networkResponse) => {
+          const copy = networkResponse.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(e.request, copy));
+          return networkResponse;
+        })
+        .catch(() => caches.match(e.request))
+    );
     return;
   }
 
   e.respondWith(
-    caches.match(e.request).then((cachedResponse) => {
-      if (cachedResponse) {
-        return cachedResponse;
-      }
-
-      return fetch(e.request)
-        .then((networkResponse) => {
-          if (!networkResponse || networkResponse.status !== 200 || networkResponse.type !== "basic") {
-            return networkResponse;
-          }
-
-          const responseToCache = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(e.request, responseToCache);
-          });
-
-          return networkResponse;
-        })
-        .catch(() => {
-          // Return cached main page on offline navigate
-          if (e.request.mode === "navigate") {
-            return caches.match("/index.html");
-          }
-        });
-    })
+    fetch(e.request)
+      .then((networkResponse) => {
+        if (networkResponse && networkResponse.status === 200 && networkResponse.type === "basic") {
+          const copy = networkResponse.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(e.request, copy));
+        }
+        return networkResponse;
+      })
+      .catch(() => caches.match(e.request))
   );
 });
