@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useSocket } from "../context/SocketContext";
-import { getApiUrl } from "../services/api";
+import { apiRequest } from "../services/api";
 import { ImagePlus, MapPin } from "lucide-react";
 
 const CreatePostModal = ({ isOpen, onClose, onCreated, initialFile = null }) => {
@@ -49,7 +49,8 @@ const CreatePostModal = ({ isOpen, onClose, onCreated, initialFile = null }) => 
   };
 
   const handleSubmit = async (e) => {
-    e.preventDefault();
+    e?.preventDefault?.();
+    if (loading) return;
     if (!file && !caption.trim()) {
       setError("Please add a photo/video or caption.");
       return;
@@ -64,14 +65,13 @@ const CreatePostModal = ({ isOpen, onClose, onCreated, initialFile = null }) => 
         formData.append("file", file);
         formData.append("mediaType", mediaType);
       }
-      const res = await fetch(`${getApiUrl()}/posts/create`, {
+      const data = await apiRequest("/posts/create", {
         method: "POST",
-        headers: { Authorization: token },
+        token,
         body: formData,
+        isFormData: true,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "Failed to publish post.");
-      socket?.emit("post-update", { type: "new", postId: data._id });
+      socket?.emit("post-update", { type: "new", postId: data?.post?._id || data?._id });
       onCreated?.(data);
       resetAndClose();
     } catch (err) {
@@ -96,7 +96,7 @@ const CreatePostModal = ({ isOpen, onClose, onCreated, initialFile = null }) => 
           <button
             type="button"
             disabled={loading}
-            onClick={() => document.getElementById("ig-create-post-form")?.requestSubmit()}
+            onClick={handleSubmit}
             className="text-[14px] font-semibold text-[#3797ef] hover:opacity-75 disabled:opacity-50"
           >
             {loading ? "Sharing..." : "Share"}

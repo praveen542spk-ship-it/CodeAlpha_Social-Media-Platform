@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useSocket } from "../context/SocketContext";
-import { getApiUrl } from "../services/api";
+import { apiRequest } from "../services/api";
 import { PlusCircle } from "lucide-react";
 
 const CreateStoryModal = ({ isOpen, onClose, onCreated, initialFile = null }) => {
@@ -44,7 +44,49 @@ const CreateStoryModal = ({ isOpen, onClose, onCreated, initialFile = null }) =>
     onClose();
   };
 
+  const createTextStoryFile = (text) =>
+    new Promise((resolve, reject) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 720;
+      canvas.height = 1280;
+      const ctx = canvas.getContext("2d");
+      const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      grad.addColorStop(0, "#1e1e1e");
+      grad.addColorStop(1, "#000000");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 46px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      const words = text.split(/\s+/);
+      const lines = [];
+      let current = "";
+      for (const word of words) {
+        const test = current ? `${current} ${word}` : word;
+        if (ctx.measureText(test).width > 600 && current) {
+          lines.push(current);
+          current = word;
+        } else {
+          current = test;
+        }
+      }
+      if (current) lines.push(current);
+
+      const lineHeight = 60;
+      const startY = canvas.height / 2 - ((lines.length - 1) * lineHeight) / 2;
+      lines.forEach((line, idx) => ctx.fillText(line, canvas.width / 2, startY + idx * lineHeight));
+
+      canvas.toBlob((blob) => {
+        if (!blob) return reject(new Error("Could not render text story."));
+        resolve(new File([blob], `story-${Date.now()}.png`, { type: "image/png" }));
+      }, "image/png");
+    });
+
   const handleShare = async () => {
+    if (loading) return;
     if (tab === "library" && !file) {
       setError("Please select a photo or video.");
       return;
@@ -58,18 +100,21 @@ const CreateStoryModal = ({ isOpen, onClose, onCreated, initialFile = null }) =>
     try {
       const formData = new FormData();
       formData.append("caption", caption.trim());
-      if (file && tab === "library") {
+      if (tab === "library" && file) {
         formData.append("file", file);
         formData.append("mediaType", mediaType);
+      } else if (tab === "text") {
+        const textFile = await createTextStoryFile(caption.trim());
+        formData.append("file", textFile);
+        formData.append("mediaType", "image");
       }
-      const res = await fetch(`${getApiUrl()}/stories/create`, {
+      const data = await apiRequest("/stories/create", {
         method: "POST",
-        headers: { Authorization: token },
+        token,
         body: formData,
+        isFormData: true,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "Failed to share story.");
-      socket?.emit("story-update", { type: "new", storyId: data._id });
+      socket?.emit("story-update", { type: "new", storyId: data?.story?._id || data?._id });
       onCreated?.(data);
       resetAndClose();
     } catch (err) {
